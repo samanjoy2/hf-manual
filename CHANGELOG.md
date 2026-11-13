@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 — 2026-11-14
+
+- Redesigned the interface with an Apple-inspired design system: frosted-glass sidebar and toolbar, borderless cards, larger titles, and refined spacing.
+- Added Inter Variable as the app typeface and @formkit/auto-animate for toast motion, both bundled locally.
+- Restyled controls with iOS-style checkboxes, selects, and switches, pill status badges, and gradient requester avatars.
+- Rebuilt dialogs and the request details drawer as blurred sheets with spring animations, and gave the setup screen a soft glass card.
+- Updated window background colors for the new dark and light palettes, and refreshed all README screenshots.
+
 ## 1.4.0 — 2026-10-21
 
 - Added a separate Dataset Analytics section covering gated and open datasets across personal and writable organization namespaces.
