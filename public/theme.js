@@ -9,7 +9,7 @@
   function paint() {
     const resolved = theme === "system" ? (media.matches ? "dark" : "light") : theme;
     document.documentElement.dataset.theme = resolved;
-    document.querySelector('meta[name="theme-color"]').content = resolved === "dark" ? "#11151c" : "#ffffff";
+    document.querySelector('meta[name="theme-color"]').content = resolved === "dark" ? "#0b0b0d" : "#f5f5f7";
   }
   function setTheme(value) {
     theme = ["dark", "light", "system"].includes(value) ? value : "dark";

@@ -54,7 +54,7 @@ async function loadSettings() {
 
 function applyNativeTheme() {
   nativeTheme.themeSource = settings.theme;
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#11151c" : "#ffffff");
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#0b0b0d" : "#f5f5f7");
 }
 
 function showRequestNotification(count) {
@@ -645,7 +645,7 @@ function createWindow() {
     height: 900,
     minWidth: 940,
     minHeight: 640,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#11151c" : "#ffffff",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0b0b0d" : "#f5f5f7",
     title: "HF Access Desk",
     autoHideMenuBar: true,
     show: false,
@@ -682,7 +682,7 @@ app.whenReady().then(async () => {
   try { notifiedUpdateVersion = JSON.parse(await readFile(path.join(app.getPath("userData"), "update-notice.json"), "utf8")).version || ""; } catch { /* No update notice has been recorded yet. */ }
   applyNativeTheme();
   nativeTheme.on("updated", () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#11151c" : "#ffffff");
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#0b0b0d" : "#f5f5f7");
   });
   updateService = new UpdateService({
     version: app.getVersion(),

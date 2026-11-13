@@ -173,7 +173,7 @@ test("main-process IPC persists preferences, polls, and emits private notificati
   const call = (channel, ...args) => handlers.get(channel)(event, ...args);
   assert.equal(call("settings:get").theme, "dark");
   assert.equal(nativeTheme.themeSource, "dark");
-  assert.equal(backgrounds.at(-1), "#11151c");
+  assert.equal(backgrounds.at(-1), "#0b0b0d");
   await call("credential:save", "hf_" + "A".repeat(30));
   await call("hub:overview", true);
   assert.equal(notifications.length, 0);
@@ -196,7 +196,7 @@ test("main-process IPC persists preferences, polls, and emits private notificati
   assert.equal(saved.refreshMinutes, 0);
   assert.equal(saved.theme, "light");
   assert.equal(nativeTheme.themeSource, "light");
-  assert.equal(backgrounds.at(-1), "#ffffff");
+  assert.equal(backgrounds.at(-1), "#f5f5f7");
   pending.push({ username: "silent-new", time: "2026-10-07T03:00:00Z" });
   await call("hub:overview", true);
   assert.equal(notifications.length, 1);

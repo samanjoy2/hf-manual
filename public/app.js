@@ -1,4 +1,5 @@
 import { DatasetAnalytics } from "./analytics.js";
+import autoAnimate from "./vendor/auto-animate.mjs";
 
 const state = {
   data: null,
@@ -121,7 +122,9 @@ function showApp() {
   els.appView.classList.remove("hidden");
 }
 
+let toastAnimated = false;
 function toast(message, type = "success") {
+  if (!toastAnimated) { toastAnimated = true; autoAnimate(els.toastRegion, { duration: 260, easing: "ease-out" }); }
   const node = document.createElement("div");
   node.className = `toast ${type === "error" ? "error" : ""}`;
   node.textContent = message;
