@@ -1,15 +1,15 @@
 @echo off
 setlocal
-title HF Access Desk Launcher
 cd /d "%~dp0"
-
-if not exist "node_modules\.bin\electron.cmd" (
-  echo HF Access Desk needs to be installed first.
-  echo Run the npm install command in this folder, then try again.
-  echo.
-pause
-exit /b 1
+if exist "target\release\hf-access-desk.exe" (
+  start "" "%~dp0target\release\hf-access-desk.exe"
+  exit /b 0
 )
-
-start "HF Access Desk" "node_modules\.bin\electron.cmd" .
-endlocal
+where cargo >nul 2>&1
+if errorlevel 1 (
+  echo Install the Rust MSVC toolchain to launch from source.
+  pause
+  exit /b 1
+)
+cargo run --locked --release
+if errorlevel 1 pause

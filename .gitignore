@@ -1,8 +1,4 @@
+/target/
+/dist/
+/node_modules/
 .env
-.DS_Store
-node_modules/
-dist/
-out/
-npm-debug.log*
-.chrome-shot-*/
-.edge-shot-*/

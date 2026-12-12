@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.6.0
+
+- Rebuilt the Windows desktop interface, Hugging Face API client, background monitoring, and update flow in Rust.
+- Preserved access to credentials, decisions, and analytics history from earlier Windows versions.
+- Replaced the Electron distribution with a standalone Rust executable and NSIS installer.
+
 ## 1.5.0 — 2026-11-14
 
 - Redesigned the interface with an Apple-inspired design system: frosted-glass sidebar and toolbar, borderless cards, larger titles, and refined spacing.
