@@ -7,7 +7,6 @@ use std::{
 };
 
 use anyhow::Result;
-use eframe::egui;
 use windows::{
     Data::Xml::Dom::XmlDocument,
     UI::Notifications::{ToastNotification, ToastNotificationManager},
@@ -41,11 +40,7 @@ use windows_sys::Win32::{
 pub const NAME: &str = "HF Access Desk";
 const APP_ID: &str = "com.samanjoy.hfaccessdesk";
 
-#[derive(Clone, Copy)]
-pub enum Destination {
-    Pending,
-    Settings,
-}
+use crate::protocol::Destination;
 
 impl Destination {
     pub fn parse(argument: &OsStr) -> Option<Self> {
@@ -123,10 +118,7 @@ pub fn installed() -> bool {
         .unwrap_or(false)
 }
 
-pub fn listen_for_activation(
-    ctx: egui::Context,
-    initial: Option<Destination>,
-) -> Receiver<Destination> {
+pub fn listen_for_activation(initial: Option<Destination>) -> Receiver<Destination> {
     let (sender, receiver) = mpsc::channel();
     if let Some(destination) = initial {
         let _ = sender.send(destination);
@@ -149,7 +141,6 @@ pub fn listen_for_activation(
                 if sender.send(*destination).is_err() {
                     break;
                 }
-                ctx.request_repaint();
             }
         }
         for handle in handles.into_iter().filter(|handle| !handle.is_null()) {

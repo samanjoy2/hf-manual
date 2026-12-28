@@ -5,9 +5,8 @@ if exist "target\release\hf-access-desk.exe" (
   start "" "%~dp0target\release\hf-access-desk.exe"
   exit /b 0
 )
-where cargo >nul 2>&1
+powershell -ExecutionPolicy Bypass -File "%~dp0scripts\build-renderer.ps1"
 if errorlevel 1 (
-  echo Install the Rust MSVC toolchain to launch from source.
   pause
   exit /b 1
 )

@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.6.1
+
+- Restored the original interface design in a Tauri window.
+- Implemented interface behavior in Rust WebAssembly and retained the Rust backend and protected data storage.
+- Retried rate-limited requests and temporary Hugging Face outages. Decisions are never repeated when their outcome is uncertain.
+- Fitted and centered the window on smaller screens, removed the white launch flash, and attached file dialogs to the window.
+- Kept keyboard focus on the same request when the queue updates.
+- Optimized the release build, reduced the bundled artwork, and stopped continuous repainting while idle.
+
 ## v1.6.0
 
 - Rebuilt the Windows desktop interface, Hugging Face API client, background monitoring, and update flow in Rust.

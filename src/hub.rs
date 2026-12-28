@@ -7,8 +7,8 @@ use anyhow::{Context, Result, bail, ensure};
 use chrono::Utc;
 use futures::{StreamExt, stream};
 use reqwest::{
-    Client, Method,
-    header::{ACCEPT, LINK},
+    Client, Method, StatusCode,
+    header::{ACCEPT, LINK, RETRY_AFTER},
     redirect,
 };
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ const METADATA: [&str; 8] = [
     "private",
     "tags",
 ];
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(20);
 pub const MAX_SAFE_COUNT: u64 = 9_007_199_254_740_991;
 
 pub struct Hub {
@@ -61,23 +62,33 @@ impl Hub {
             same_hub(&url),
             "An unexpected Hugging Face endpoint was rejected."
         );
-        let method = if payload.is_some() {
-            Method::POST
-        } else {
-            Method::GET
+        let read_only = payload.is_none();
+        let method = if read_only { Method::GET } else { Method::POST };
+        let mut attempt = 0;
+        let response = loop {
+            let mut request = self
+                .client
+                .request(method.clone(), url.clone())
+                .bearer_auth(token)
+                .header(ACCEPT, "application/json");
+            if let Some(payload) = &payload {
+                request = request.json(payload);
+            }
+            let response = request
+                .send()
+                .await
+                .context("Could not reach Hugging Face.")?;
+            let retry_after = response
+                .headers()
+                .get(RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse().ok());
+            match retry_delay(response.status(), read_only, attempt, retry_after) {
+                Some(delay) => tokio::time::sleep(delay).await,
+                None => break response,
+            }
+            attempt += 1;
         };
-        let mut request = self
-            .client
-            .request(method, url)
-            .bearer_auth(token)
-            .header(ACCEPT, "application/json");
-        if let Some(payload) = payload {
-            request = request.json(&payload);
-        }
-        let response = request
-            .send()
-            .await
-            .context("Could not reach Hugging Face.")?;
         let status = response.status();
         let link = response
             .headers()
@@ -373,6 +384,23 @@ impl Hub {
     }
 }
 
+/// Decides whether a response is worth retrying, and after how long.
+fn retry_delay(
+    status: StatusCode,
+    read_only: bool,
+    attempt: u32,
+    retry_after: Option<u64>,
+) -> Option<Duration> {
+    // A gateway error leaves the outcome of a decision unknown, so only reads repeat after one.
+    let transient = status == StatusCode::TOO_MANY_REQUESTS
+        || (read_only && matches!(status.as_u16(), 502..=504));
+    if !transient || attempt >= 2 {
+        return None;
+    }
+    let delay = Duration::from_secs(retry_after.unwrap_or(1 << attempt));
+    (delay <= MAX_RETRY_DELAY).then_some(delay)
+}
+
 fn count(value: &Value) -> Option<u64> {
     value.as_u64().filter(|count| *count <= MAX_SAFE_COUNT)
 }
@@ -388,7 +416,7 @@ fn normalize_dataset(raw: &Value) -> Option<Dataset> {
     };
     Some(Dataset {
         id,
-        gate_mode,
+        gate_mode: gate_mode.into(),
         private: raw["private"].as_bool().unwrap_or(false),
         created_at: raw["createdAt"].as_str().and_then(parse_timestamp),
         last_modified: raw["lastModified"].as_str().and_then(parse_timestamp),
@@ -564,6 +592,19 @@ mod tests {
         let hostile = Some("<https://example.com/api/datasets?author=owner>; rel=\"next\"");
         assert!(next_page(hostile, &endpoint("/api/datasets"), Some("owner")).is_err());
         assert!(next_page(good, &endpoint("/api/datasets"), Some("other")).is_err());
+    }
+
+    #[test]
+    fn retries_transient_failures_without_repeating_uncertain_decisions() {
+        let limited = StatusCode::TOO_MANY_REQUESTS;
+        let gateway = StatusCode::BAD_GATEWAY;
+        let seconds = |value| Some(Duration::from_secs(value));
+        assert_eq!(retry_delay(limited, false, 0, Some(5)), seconds(5));
+        assert_eq!(retry_delay(gateway, true, 1, None), seconds(2));
+        assert_eq!(retry_delay(gateway, true, 2, None), None);
+        assert_eq!(retry_delay(gateway, false, 0, None), None);
+        assert_eq!(retry_delay(limited, true, 0, Some(300)), None);
+        assert_eq!(retry_delay(StatusCode::UNAUTHORIZED, true, 0, None), None);
     }
 
     #[test]

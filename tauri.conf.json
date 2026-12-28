@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "HF Access Desk",
+  "version": "1.6.1",
+  "identifier": "com.samanjoy.hfaccessdesk",
+  "build": { "frontendDist": "target/renderer" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'"
+    }
+  },
+  "bundle": { "active": false, "icon": ["build/app-icon-v2.ico"] }
+}

@@ -98,7 +98,7 @@ impl Decision {
     }
 }
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub struct RequestKey {
     pub repo_id: String,
     pub username: String,
@@ -106,7 +106,7 @@ pub struct RequestKey {
     pub request_id: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Request {
     pub key: RequestKey,
     pub full_name: String,
@@ -128,7 +128,7 @@ impl Request {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Overview {
     pub account: String,
     pub datasets: Vec<Dataset>,
@@ -239,11 +239,11 @@ pub fn format_integer(value: u64) -> String {
     formatted
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Dataset {
     pub id: String,
     pub private: bool,
-    pub gate_mode: &'static str,
+    pub gate_mode: String,
     pub created_at: Option<DateTime<Utc>>,
     pub last_modified: Option<DateTime<Utc>>,
     pub metrics: Metrics,
@@ -253,11 +253,11 @@ impl Dataset {
         self.gate_mode != "Open"
     }
 
-    pub fn access(&self) -> &'static str {
+    pub fn access(&self) -> &str {
         if self.private {
             "Private"
         } else {
-            self.gate_mode
+            &self.gate_mode
         }
     }
 }
@@ -299,7 +299,7 @@ impl History {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Analytics {
     pub datasets: Vec<Dataset>,
     pub history: History,
@@ -333,4 +333,39 @@ pub fn local_date(value: &str) -> String {
                 value.into()
             }
         })
+}
+
+pub fn trend(
+    history: &History,
+    datasets: &[&Dataset],
+    metric: Metric,
+    publisher: bool,
+) -> Vec<(NaiveDate, u64)> {
+    let count = datasets.len();
+    let ids: std::collections::HashSet<_> =
+        datasets.iter().map(|dataset| dataset.id.as_str()).collect();
+    let mut days =
+        std::collections::BTreeMap::<NaiveDate, (u64, std::collections::HashSet<&str>)>::new();
+    let mut collect = |id, day, value| {
+        if ids.contains(id) {
+            let (total, seen) = days.entry(day).or_default();
+            if seen.insert(id) {
+                *total = total.saturating_add(value);
+            }
+        }
+    };
+    if publisher {
+        for row in &history.publisher_history {
+            collect(row.id.as_str(), row.day, row.downloads);
+        }
+    } else {
+        for row in &history.history {
+            if let Some(value) = metric.read(row.metrics) {
+                collect(row.id.as_str(), row.day, value);
+            }
+        }
+    }
+    days.into_iter()
+        .filter_map(|(day, (total, seen))| (seen.len() == count).then_some((day, total)))
+        .collect()
 }

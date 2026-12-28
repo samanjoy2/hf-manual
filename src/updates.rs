@@ -9,7 +9,6 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use eframe::egui;
 use futures::StreamExt;
 use reqwest::{Client, Response, redirect};
 use semver::Version;
@@ -20,7 +19,8 @@ use url::Url;
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
 
 use crate::{
-    desktop::{self, Destination},
+    desktop,
+    protocol::{Destination, Stage, UpdateState},
     storage::Store,
 };
 
@@ -28,25 +28,6 @@ const REPOSITORY: &str = "samanjoy2/hf-manual";
 const MAX_SIZE: u64 = 512 * 1024 * 1024;
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub enum Stage {
-    Idle,
-    Checking,
-    Current,
-    Available,
-    Downloading,
-    Downloaded,
-    Installing,
-    Error,
-}
-
-pub struct UpdateState {
-    pub stage: Stage,
-    pub message: String,
-    pub progress: Option<f32>,
-    pub installed: bool,
-}
 
 pub enum UpdateCommand {
     Check,
@@ -81,15 +62,11 @@ struct Asset {
     size: u64,
 }
 
-pub fn spawn(
-    ctx: egui::Context,
-    store: Store,
-    installed: bool,
-) -> (Sender<UpdateCommand>, Receiver<UpdateState>) {
+pub fn spawn(store: Store, installed: bool) -> (Sender<UpdateCommand>, Receiver<UpdateState>) {
     let (commands, incoming) = mpsc::channel();
     let (events, outgoing) = mpsc::channel();
     thread::spawn(move || {
-        let result = Worker::new(ctx.clone(), events.clone(), store, installed);
+        let result = Worker::new(events.clone(), store, installed);
         match result {
             Ok(mut worker) => worker.run(incoming),
             Err(error) => {
@@ -99,7 +76,6 @@ pub fn spawn(
                     progress: None,
                     installed,
                 });
-                ctx.request_repaint();
             }
         }
     });
@@ -108,7 +84,6 @@ pub fn spawn(
 
 struct Worker {
     client: Client,
-    ctx: egui::Context,
     events: Sender<UpdateState>,
     store: Store,
     installed: bool,
@@ -121,12 +96,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(
-        ctx: egui::Context,
-        events: Sender<UpdateState>,
-        store: Store,
-        installed: bool,
-    ) -> Result<Self> {
+    fn new(events: Sender<UpdateState>, store: Store, installed: bool) -> Result<Self> {
         let client = Client::builder()
             .https_only(true)
             .user_agent("HF-Access-Desk")
@@ -148,7 +118,6 @@ impl Worker {
             .and_then(|notice| notice["version"].as_str().map(str::to_owned));
         Ok(Self {
             client,
-            ctx,
             events,
             store,
             installed,
@@ -238,7 +207,6 @@ impl Worker {
             progress,
             installed: self.installed,
         });
-        self.ctx.request_repaint();
     }
 
     async fn request(&self, url: Url, timeout: Duration) -> Result<Response> {

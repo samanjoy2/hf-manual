@@ -10,7 +10,7 @@ use chrono::{DateTime, Days, NaiveDate, Utc};
 
 use crate::{
     hub::MAX_SAFE_COUNT,
-    model::{Dataset, History, Metric, Observation, PublisherDay, parse_timestamp},
+    model::{Dataset, History, Observation, PublisherDay, parse_timestamp},
 };
 
 const MAX_ROWS: usize = 100_000;
@@ -119,49 +119,16 @@ fn import_csv(bytes: &[u8], datasets: &[Dataset], history: &mut History) -> Resu
     Ok(imported)
 }
 
-pub fn trend(
-    history: &History,
-    datasets: &[&Dataset],
-    metric: Metric,
-    publisher: bool,
-) -> Vec<(NaiveDate, u64)> {
-    let count = datasets.len();
-    let ids: HashSet<_> = datasets.iter().map(|dataset| dataset.id.as_str()).collect();
-    let mut days = BTreeMap::<NaiveDate, (u64, HashSet<&str>)>::new();
-    let mut collect = |id, day, value| {
-        if ids.contains(id) {
-            let (total, seen) = days.entry(day).or_default();
-            if seen.insert(id) {
-                *total = total.saturating_add(value);
-            }
-        }
-    };
-    if publisher {
-        for row in &history.publisher_history {
-            collect(row.id.as_str(), row.day, row.downloads);
-        }
-    } else {
-        for row in &history.history {
-            if let Some(value) = metric.read(row.metrics) {
-                collect(row.id.as_str(), row.day, value);
-            }
-        }
-    }
-    days.into_iter()
-        .filter_map(|(day, (total, seen))| (seen.len() == count).then_some((day, total)))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Metrics;
+    use crate::model::{Metric, Metrics, trend};
 
     fn repo(id: &str) -> Dataset {
         Dataset {
             id: id.into(),
             private: false,
-            gate_mode: "Open",
+            gate_mode: "Open".into(),
             created_at: None,
             last_modified: None,
             metrics: Metrics::default(),

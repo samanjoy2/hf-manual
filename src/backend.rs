@@ -11,15 +11,14 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use chrono::Utc;
-use eframe::egui;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::{
-    analytics,
-    desktop::{self, Destination},
+    analytics, desktop,
     hub::Hub,
     model::{Analytics, AuditEntry, Decision, History, Overview, RequestKey, Settings, Status},
+    protocol::{Destination, Event},
     storage::{Store, sha256},
 };
 
@@ -43,21 +42,6 @@ pub enum Command {
     Settings(Settings),
 }
 
-pub enum Event {
-    Credential(Result<bool, String>),
-    Overview(Result<Arc<Overview>, String>),
-    Analytics(Result<Arc<Analytics>, String>),
-    Audit(Vec<AuditEntry>),
-    Decision {
-        updated: Vec<RequestKey>,
-        failed: Vec<String>,
-        audit_warning: bool,
-    },
-    Imported(usize),
-    Info(String),
-    Error(String),
-}
-
 #[derive(Default, Deserialize, Serialize)]
 struct Snapshot {
     account: String,
@@ -65,7 +49,6 @@ struct Snapshot {
 }
 
 struct Worker {
-    ctx: egui::Context,
     events: Sender<Event>,
     store: Store,
     hub: Hub,
@@ -76,11 +59,10 @@ struct Worker {
     track_analytics: bool,
 }
 
-pub fn spawn(ctx: egui::Context, store: Store) -> Result<(Sender<Command>, Receiver<Event>)> {
+pub fn spawn(store: Store) -> Result<(Sender<Command>, Receiver<Event>)> {
     let (commands, incoming) = mpsc::channel();
     let (events, outgoing) = mpsc::channel();
     let mut worker = Worker {
-        ctx,
         events,
         settings: store.settings(),
         store,
@@ -240,7 +222,6 @@ impl Worker {
 
     fn emit(&self, event: Event) {
         let _ = self.events.send(event);
-        self.ctx.request_repaint();
     }
 
     async fn refresh_overview(&mut self, force: bool) {

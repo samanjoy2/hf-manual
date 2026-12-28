@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0b0b0d" />
+    <title>HF Access Desk</title>
+    <meta name="description" content="Review gated Hugging Face dataset access requests in one place." />
+    <link rel="preload" href="./vendor/inter-var.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="setupView" class="login-view hidden">
+      <main class="login-card setup-card">
+        <div class="setup-heading">
+          <img class="brand-mark" src="./app-icon.png" alt="" aria-hidden="true" />
+          <div><p class="eyebrow">Hugging Face workspace</p><h1>Connect your account</h1></div>
+        </div>
+        <p class="setup-lede">Review access requests across your datasets. Connect once to bring your review queue into Access Desk.</p>
+        <div class="security-note">
+          <span class="security-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m8 12 3 3 5-6"/></svg></span>
+          <div><strong>Your token stays on this PC</strong><p>Encrypted with Windows protected storage. Your account connects directly to Hugging Face.</p></div>
+        </div>
+        <form id="tokenForm">
+          <div class="label-row"><label for="tokenInput">Hugging Face token</label><button id="tokenHelp" class="inline-link" type="button">Create a token ↗</button></div>
+          <div class="token-field">
+            <input id="tokenInput" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="hf_••••••••••••••••••••" required />
+            <button id="toggleToken" type="button" aria-label="Show token">Show</button>
+          </div>
+          <p class="field-help">Use a user access token that can view gated requests and write to the datasets you manage.</p>
+          <p id="tokenError" class="form-error" role="alert"></p>
+          <button id="saveTokenButton" class="button primary wide" type="submit">Connect and save token</button>
+          <button id="cancelTokenButton" class="button secondary wide hidden" type="button">Back to dashboard</button>
+          <button id="forgetTokenButton" class="forget-button hidden" type="button">Forget the saved token</button>
+          <button id="setupSettingsButton" class="forget-button settings-link" type="button">Settings &amp; updates</button>
+        </form>
+      </main>
+    </div>
+
+    <div id="appView" class="app-shell hidden">
+      <aside class="sidebar">
+        <div class="sidebar-head">
+          <div class="brand" aria-label="HF Access Desk home">
+            <img class="brand-mark small" src="./app-icon.png" alt="" aria-hidden="true" />
+            <span>Access Desk<small>Hugging Face</small></span>
+          </div>
+          <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+          </button>
+        </div>
+        <p class="nav-section-label">Access requests</p>
+        <nav aria-label="Request status">
+          <button class="nav-item active" data-status="pending" title="Pending requests" aria-label="Pending requests" aria-current="page">
+            <span class="nav-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span>Pending</span><span id="navPending" class="nav-count">0</span>
+          </button>
+          <button class="nav-item" data-status="accepted" title="Accepted requests" aria-label="Accepted requests">
+            <span class="nav-icon green" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span><span>Accepted</span><span id="navAccepted" class="nav-count">0</span>
+          </button>
+          <button class="nav-item" data-status="rejected" title="Rejected requests" aria-label="Rejected requests">
+            <span class="nav-icon red" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><span>Rejected</span><span id="navRejected" class="nav-count">0</span>
+          </button>
+          <button class="nav-item" data-status="all" title="All requests" aria-label="All requests">
+            <span class="nav-icon ink" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 8h9M8 12h9M8 16h9M6 8h.01M6 12h.01M6 16h.01"/></svg></span><span>All requests</span><span id="navAll" class="nav-count">0</span>
+          </button>
+        </nav>
+        <div class="sidebar-tools">
+          <p class="nav-section-label">Workspace</p>
+          <button id="analyticsButton" class="utility-item" type="button" title="Dataset analytics" aria-label="Dataset analytics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M8 16v-4m5 4V7m5 9v-7"/></svg><span>Dataset analytics</span></button>
+          <button id="auditButton" class="utility-item" type="button" title="Audit log" aria-label="Audit log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h14v-4M9 9h3M9 13h6M9 17h6"/><circle cx="17" cy="7" r="4"/><path d="M17 5v2l1 1"/></svg><span>Audit log</span></button>
+          <button id="settingsButton" class="utility-item" type="button" title="Settings and updates" aria-label="Settings and updates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h2m6 0h8M4 17h8m6 0h2"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg><span>Settings &amp; updates</span></button>
+        </div>
+        <div class="sidebar-foot">
+          <div id="accountMini" class="account-mini"></div>
+          <button id="changeTokenButton" class="text-button">Change token</button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <div class="workspace-bar"><div class="breadcrumb"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Workspace</span><span class="breadcrumb-divider">/</span><strong id="sectionBreadcrumb">Dataset access</strong></div><span class="workspace-label">Hugging Face</span></div>
+        <header class="topbar">
+          <div>
+            <h1 id="pageTitle">Pending review</h1>
+            <p id="pageDescription" class="page-description">Review and decide who can access your datasets.</p>
+          </div>
+          <div class="topbar-actions">
+            <span id="lastUpdated" class="last-updated"></span>
+            <button id="refreshButton" class="button secondary refresh-button" title="Refresh from Hugging Face" aria-label="Refresh from Hugging Face">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M18.5 9A7 7 0 0 0 6.2 6.2L4 8m16 8-2.2 1.8A7 7 0 0 1 5.5 15"/></svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+        </header>
+
+        <div id="updateBanner" class="update-banner hidden" role="status"><span id="updateBannerText"></span><button id="updateBannerButton" class="button secondary small-action" type="button">View update</button></div>
+
+        <section id="setupPanel" class="setup-panel hidden" aria-live="polite"></section>
+
+        <section id="dashboardContent" class="dashboard-content hidden">
+          <div class="stats-grid">
+            <article class="stat-card pending-stat">
+              <span>Pending requests</span><strong id="statPending">0</strong><small>Awaiting your review</small>
+            </article>
+            <article class="stat-card">
+              <span>Connected datasets</span><strong id="statDatasets">0</strong><small id="datasetHealth">All datasets synced</small>
+            </article>
+            <article class="stat-card">
+              <span>Approved requests</span><strong id="statAccepted">0</strong><small>Across connected datasets</small>
+            </article>
+          </div>
+
+          <div id="warningBar" class="warning-bar hidden" role="status"></div>
+
+          <section class="request-panel">
+            <div class="panel-heading"><h2>Requests <span id="queueCount" class="count-badge">0</span></h2><span class="panel-hint">Select rows to review in bulk</span></div>
+            <div class="toolbar">
+              <div class="search-wrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                <input id="searchInput" type="search" placeholder="Search requests…" aria-label="Search people, email, or dataset" /><kbd class="search-shortcut">Ctrl K</kbd>
+              </div>
+              <select id="datasetFilter" aria-label="Filter by dataset"><option value="all">All datasets</option></select>
+              <button id="exportButton" class="button secondary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg>Export CSV</button>
+            </div>
+
+            <div class="filter-toolbar" aria-label="Advanced request filters">
+              <label class="filter-control" for="sortSelect"><span>Sort</span><select id="sortSelect">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="requester">Requester A–Z</option>
+                <option value="dataset">Dataset A–Z</option>
+                <option value="status">Status</option>
+              </select></label>
+              <label class="filter-control" for="dateFilter"><span>Requested</span><select id="dateFilter">
+                <option value="all">Any time</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+                <option value="365">Last year</option>
+              </select></label>
+              <button id="clearFiltersButton" class="text-action" type="button">Clear filters</button>
+            </div>
+
+            <div id="bulkBar" class="bulk-bar hidden">
+              <span><strong id="selectedCount">0</strong> selected</span>
+              <div>
+                <button class="button secondary small-action" data-bulk-action="pending">Move to pending</button>
+                <button class="button secondary small-action" data-bulk-action="reset">Reset</button>
+                <button class="button secondary small-action" data-bulk-action="rejected">Reject</button>
+                <button class="button primary small-action" data-bulk-action="accepted">Approve</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="check-cell"><input id="selectAll" type="checkbox" aria-label="Select all visible requests" /></th>
+                    <th>Requester</th>
+                    <th>Dataset</th>
+                    <th>Requested</th>
+                    <th>Status</th>
+                    <th class="actions-heading">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="requestRows"></tbody>
+              </table>
+              <div id="emptyState" class="empty-state hidden">
+                <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 13h4l2 3h4l2-3h4"/></svg></div>
+                <h2 id="emptyTitle">No requests</h2>
+                <p id="emptyDescription">No requests match the current view.</p>
+              </div>
+              <div id="loadingState" class="loading-state">
+                <div class="spinner"></div><span>Collecting requests from your datasets…</span>
+              </div>
+            </div>
+            <footer class="table-footer"><span id="resultCount" class="result-count" aria-live="polite"></span><div class="pagination"><label for="pageSizeSelect">Rows per page</label><select id="pageSizeSelect"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select><span id="pageInfo"></span><button id="previousPageButton" class="icon-button" type="button" title="Previous page" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button id="nextPageButton" class="icon-button" type="button" title="Next page" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></footer>
+          </section>
+        </section>
+        <section id="analyticsContent" class="analytics-content hidden" aria-label="Dataset analytics">
+          <div class="analytics-toolbar">
+            <label for="analyticsDataset"><span>Dataset</span><select id="analyticsDataset"><option value="all">All datasets</option></select></label>
+            <label for="analyticsMetric"><span>Compare</span><select id="analyticsMetric"><option value="downloads">Downloads · last 30 days</option><option value="downloadsAllTime">Downloads · all time</option><option value="likes">Likes</option><option value="usedStorage">Storage used</option></select></label>
+            <button id="analyticsImport" class="button secondary" type="button" title="Import historical daily records exported from Hugging Face Publisher Analytics">Import HF history</button>
+            <button id="analyticsExport" class="button secondary" type="button">Export CSV</button>
+          </div>
+          <p id="analyticsLoading" class="analytics-message hidden" role="status">Loading dataset metrics from Hugging Face…</p>
+          <div id="analyticsWarning" class="warning-bar hidden" role="status"></div>
+          <div id="analyticsSummary" class="analytics-summary"></div>
+          <div class="analytics-charts">
+            <article class="analytics-card"><div class="chart-heading"><div><h2>Dataset comparison</h2><p id="analyticsComparisonLabel">Downloads in the last 30 days</p></div><span class="chart-note">Top 8</span></div><div id="analyticsBars" class="analytics-bars"></div></article>
+            <article class="analytics-card"><div class="chart-heading"><div><h2 id="analyticsTrendTitle">Locally tracked trend</h2><p id="analyticsTrendLabel">Recorded download counters over time</p></div><select id="analyticsRange" aria-label="Chart time range"><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="all">All recorded</option></select></div><label class="analytics-source" for="analyticsSource">History source<select id="analyticsSource"><option value="local">Local observations</option><option value="publisher">Imported HF daily downloads</option></select></label><div id="analyticsTrend" class="analytics-trend"></div><p id="analyticsTrendHelp" class="analytics-help"></p></article>
+          </div>
+          <article class="analytics-card analytics-datasets"><div class="chart-heading"><div><h2>Dataset details</h2><p id="analyticsCoverage"></p></div></div><div class="analytics-table-wrap"><table><thead><tr><th>Dataset</th><th>Last 30 days</th><th>All-time downloads</th><th>Likes</th><th>Storage</th><th>Created</th><th>Last updated</th><th>Access</th></tr></thead><tbody id="analyticsRows"></tbody></table></div></article>
+          <p class="analytics-help">Source: Hugging Face Hub. “Last 30 days” is a rolling window, not the previous calendar month. All-time totals are recorded download events, not unique people. Local history starts when this app first records a dataset; earlier daily history requires a Publisher Analytics CSV (Team/Enterprise). Missing values are shown as —, never estimated.</p>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+      <form method="dialog" id="confirmForm">
+        <button class="dialog-close" value="cancel" aria-label="Close">×</button>
+        <p class="eyebrow">Confirm action</p>
+        <h2 id="confirmTitle">Approve request?</h2>
+        <p id="confirmMessage" class="muted"></p>
+        <div id="reasonWrap" class="reason-wrap hidden">
+          <label for="reasonInput">Reason <span>(optional, visible to the user)</span></label>
+          <textarea id="reasonInput" maxlength="200" rows="3" placeholder="Add a short reason…"></textarea>
+          <small><span id="reasonCount">0</span>/200</small>
+        </div>
+        <div class="dialog-actions">
+          <button class="button secondary" value="cancel">Cancel</button>
+          <button id="confirmAction" class="button primary" value="confirm">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="detailsDialog" class="detail-drawer" aria-labelledby="detailsTitle">
+      <div class="drawer-shell">
+        <button id="closeDetailsButton" class="dialog-close" type="button" aria-label="Close request details" autofocus>×</button>
+        <p class="eyebrow">Request details</p>
+        <h2 id="detailsTitle">Requester</h2>
+        <div id="detailsBody" class="details-body"></div>
+      </div>
+      <div id="detailsActions" class="drawer-actions"></div>
+    </dialog>
+
+    <dialog id="auditDialog" class="audit-dialog" aria-labelledby="auditTitle">
+      <div class="audit-shell">
+        <button id="closeAuditButton" class="dialog-close" type="button" aria-label="Close audit log">×</button>
+        <div class="audit-heading">
+          <div><p class="eyebrow">Stored securely on this PC</p><h2 id="auditTitle">Local audit log</h2></div>
+          <div class="audit-actions">
+            <button id="exportAuditCsvButton" class="button secondary" type="button">Export CSV</button>
+            <button id="exportAuditJsonButton" class="button secondary" type="button">Export JSON</button>
+          </div>
+        </div>
+        <p class="muted audit-copy">Successful decisions are encrypted with Windows protected storage and retained through app upgrades.</p>
+        <div class="audit-table-wrap">
+          <table>
+            <thead><tr><th>When</th><th>Requester</th><th>Dataset</th><th>Decision</th><th>Reason</th></tr></thead>
+            <tbody id="auditRows"></tbody>
+          </table>
+          <div id="auditEmpty" class="empty-state hidden"><div class="empty-icon">✓</div><h2>No decisions recorded</h2><p>Successful actions taken in this app will appear here.</p></div>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="settingsDialog" class="settings-dialog" aria-labelledby="settingsTitle">
+      <div class="settings-shell">
+        <button id="closeSettingsButton" class="dialog-close" type="button" aria-label="Close settings">×</button>
+        <p class="eyebrow">Workspace preferences</p><h2 id="settingsTitle">Settings &amp; updates</h2>
+        <form id="settingsForm">
+          <section class="settings-section">
+            <h3>Appearance</h3>
+            <label class="settings-row" for="themeSelect"><span>Color theme</span><select id="themeSelect"><option value="dark">Dark (default)</option><option value="light">Light</option><option value="system">Follow Windows</option></select></label>
+          </section>
+          <section class="settings-section">
+            <h3>Request monitoring</h3>
+            <label class="settings-row" for="refreshInterval"><span>Refresh requests automatically</span><select id="refreshInterval"><option value="0">Off</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option></select></label>
+            <label class="settings-row" for="notificationsToggle"><span>Notify me about new pending requests</span><input id="notificationsToggle" type="checkbox" /></label>
+            <p class="field-help">Monitoring runs while the app is open, including when minimized. Notifications show a count, without names or email addresses. Windows notification settings control delivery.</p>
+          </section>
+          <section class="settings-section">
+            <h3>App updates</h3>
+            <label class="settings-row" for="updatesToggle"><span>Check for updates automatically</span><input id="updatesToggle" type="checkbox" /></label>
+            <label class="settings-row" for="updateNotificationsToggle"><span>Notify me when an update is available</span><input id="updateNotificationsToggle" type="checkbox" /></label>
+            <p class="field-help">Checks GitHub at startup and every 6 hours. You choose when to download and install an update.</p>
+          </section>
+          <div class="settings-save"><span id="settingsSaved" role="status"></span><button class="button primary" type="submit">Save preferences</button></div>
+        </form>
+        <section class="settings-section update-section">
+          <div class="update-heading"><h3 id="installedVersion">Installed version</h3><button id="checkUpdateButton" class="button secondary small-action" type="button">Check for updates</button></div>
+          <p id="updateStatusText" class="muted" role="status"></p>
+          <progress id="updateProgress" max="100" value="0" class="hidden" aria-label="Update download progress"></progress>
+          <button id="downloadUpdateButton" class="button primary hidden" type="button">Download update</button>
+          <button id="installUpdateButton" class="button primary hidden" type="button">Install and restart</button>
+        </section>
+      </div>
+    </dialog>
+
+    <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+    <script type="module" src="./bootstrap.js"></script>
+  </body>
+</html>

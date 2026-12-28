@@ -4,7 +4,7 @@
 
 # HF Access Desk
 
-HF Access Desk is a native Rust app for reviewing gated Hugging Face dataset requests on Windows. It brings the pending, accepted, and rejected queues from your personal and writable organization repositories into one workspace.
+HF Access Desk is a Tauri desktop app with a Rust backend and a Rust WebAssembly interface for reviewing gated Hugging Face dataset requests on Windows. It brings the pending, accepted, and rejected queues from your personal and writable organization repositories into one workspace.
 
 ![Access requests with fictional demo data](docs/screenshots/dashboard.png)
 
@@ -40,9 +40,12 @@ Request monitoring runs while the app is open and refreshes every five minutes b
 
 ## Build from source
 
-Use Windows 10 or newer, the Rust 1.95+ x64 MSVC toolchain, and Visual Studio Build Tools with **Desktop development with C++**. A standalone Windows installer also requires NSIS.
+Use Windows 10 or newer, the Rust 1.95+ x64 MSVC toolchain, and Visual Studio Build Tools with **Desktop development with C++**. The app uses the shared Microsoft Edge WebView2 Runtime. Building a Windows installer also requires NSIS.
 
 ```powershell
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+powershell -ExecutionPolicy Bypass -File scripts/build-renderer.ps1
 cargo run --locked
 cargo test --locked
 cargo run --locked -- --demo
@@ -51,19 +54,15 @@ powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1
 
 The packaging script writes the installer and its SHA-256 file to `dist/`. Pass `-Makensis` with the full path to `makensis.exe` if NSIS is installed outside its default location.
 
-The demo uses fictional records and opens without connecting to Hugging Face. To capture one of its screens, run the command below. The other demo screens are `setup`, `details`, `collapsed`, `analytics`, and `audit`.
-
-```powershell
-cargo run --locked -- --demo --demo-page settings --screenshot docs/screenshots/settings-updates.png
-```
+The demo uses fictional records and opens without connecting to Hugging Face. Select a specific screen with `--demo-page setup`, `details`, `collapsed`, `analytics`, `audit`, or `settings`.
 
 ## Data and source
 
-The Rust desktop interface uses egui. The app connects directly to Hugging Face, keeps its live credential in the backend worker, and uses Windows DPAPI for protected data in `%APPDATA%\hf-access-desk`. Settings and the version of the last update notification are stored alongside the protected files. Uninstalling preserves the application data. [Windows Data Protection API](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
+Tauri hosts the original HTML and CSS in WebView2. Rust compiled to WebAssembly implements the interface behavior. The app connects directly to Hugging Face, keeps its live credential in the backend worker, and uses Windows DPAPI for protected data in `%APPDATA%\hf-access-desk`. Settings and the version of the last update notification are stored alongside the protected files. Uninstalling preserves the application data. [Windows Data Protection API](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
 
 | Path | Purpose |
 | --- | --- |
-| `src/ui/` | Native review queue, details, analytics, audit log, and settings |
+| `renderer/`, `public/` | Rust interface logic and the original HTML, CSS, and artwork |
 | `src/hub.rs`, `src/backend.rs` | Hugging Face operations and background work |
 | `src/storage.rs` | DPAPI storage and compatibility with existing Windows data |
 | `src/desktop.rs`, `src/updates.rs` | Windows notifications and verified GitHub updates |

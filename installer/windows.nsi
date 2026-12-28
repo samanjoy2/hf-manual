@@ -2,6 +2,7 @@ Unicode true
 SetCompressor /SOLID lzma
 !include "x64.nsh"
 
+!define WEBVIEW_KEY "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define APP_NAME "HF Access Desk"
 !define EXE_NAME "HF Access Desk.exe"
 !define UNINSTALL_EXE "Uninstall HF Access Desk.exe"
@@ -55,7 +56,27 @@ Function .onInit
         Abort
     ${EndIf}
     SetRegView 64
+    Call CheckWebView
     !insertmacro MULTIUSER_INIT
+FunctionEnd
+
+Function CheckWebView
+    SetRegView 32
+    ReadRegStr $0 HKLM "${WEBVIEW_KEY}" "pv"
+    ReadRegStr $1 HKCU "${WEBVIEW_KEY}" "pv"
+    SetRegView 64
+    ${If} $0 != ""
+    ${AndIf} $0 != "0.0.0.0"
+        Return
+    ${EndIf}
+    ${If} $1 != ""
+    ${AndIf} $1 != "0.0.0.0"
+        Return
+    ${EndIf}
+    MessageBox MB_YESNO|MB_ICONINFORMATION "HF Access Desk requires the Microsoft Edge WebView2 Runtime. Open Microsoft's download page?" /SD IDNO IDNO cancel
+    ExecShell "open" "https://developer.microsoft.com/microsoft-edge/webview2/#download"
+cancel:
+    Abort
 FunctionEnd
 
 Function DirectoryPre

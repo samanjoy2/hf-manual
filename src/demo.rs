@@ -56,7 +56,7 @@ pub fn examples() -> (Overview, Analytics, Vec<AuditEntry>) {
         .map(
             |(i, (id, gate_mode, downloads, downloads_all_time, likes, used_storage))| Dataset {
                 id: (*id).into(),
-                gate_mode,
+                gate_mode: (*gate_mode).into(),
                 private: false,
                 created_at: Some(now - Duration::days(290 + i as i64 * 113)),
                 last_modified: Some(now - Duration::days(i as i64 * 4)),

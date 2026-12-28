@@ -25,6 +25,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata could not be read.' }
     $metadata = $metadata | ConvertFrom-Json
     $package = $metadata.packages | Where-Object name -eq 'hf-access-desk'
+    & (Join-Path $PSScriptRoot 'build-renderer.ps1')
     & cargo build --release --locked
     if ($LASTEXITCODE -ne 0) { throw 'The Rust release build failed.' }
 
