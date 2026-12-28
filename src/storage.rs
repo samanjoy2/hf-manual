@@ -2,23 +2,24 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    ptr, slice,
 };
 
-use aes_gcm::{AeadInPlace, Aes256Gcm, KeyInit, Nonce, Tag};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
-use windows_sys::Win32::{
-    Foundation::LocalFree,
-    Security::Cryptography::{
-        CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
-    },
-};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use crate::model::{Audit, History, Settings};
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
 
 #[derive(Clone)]
 pub struct Store {
@@ -31,21 +32,10 @@ struct Envelope {
     encrypted: String,
 }
 
-#[derive(Deserialize)]
-struct ElectronState {
-    os_crypt: ElectronKey,
-}
-#[derive(Deserialize)]
-struct ElectronKey {
-    encrypted_key: String,
-}
-
 impl Store {
-    pub fn windows() -> Result<Self> {
-        let appdata = std::env::var_os("APPDATA")
-            .context("Windows application data directory is unavailable.")?;
+    pub fn open() -> Result<Self> {
         Ok(Self {
-            root: PathBuf::from(appdata).join("hf-access-desk"),
+            root: platform::data_root()?,
         })
     }
 
@@ -59,8 +49,7 @@ impl Store {
         };
         let envelope: Envelope = serde_json::from_slice(&text)?;
         ensure!(envelope.version == 1, "Unsupported local data version.");
-        self.decrypt(&STANDARD.decode(envelope.encrypted)?)
-            .map(Some)
+        platform::unseal(&STANDARD.decode(envelope.encrypted)?, &self.root).map(Some)
     }
 
     fn save_envelope(&self, filename: &str, plaintext: &[u8]) -> Result<()> {
@@ -68,40 +57,9 @@ impl Store {
             filename,
             &Envelope {
                 version: 1,
-                encrypted: STANDARD.encode(dpapi(plaintext, true)?),
+                encrypted: STANDARD.encode(platform::seal(plaintext)?),
             },
         )
-    }
-
-    fn decrypt(&self, ciphertext: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-        if let Some(payload) = ciphertext.strip_prefix(b"v10") {
-            // Chromium stores the user-protected AES key in Electron's Local State.
-            let state: ElectronState =
-                serde_json::from_slice(&fs::read(self.file("Local State"))?)?;
-            let encoded = STANDARD.decode(state.os_crypt.encrypted_key)?;
-            let wrapped_key = encoded
-                .strip_prefix(b"DPAPI")
-                .context("Unsupported Electron storage key.")?;
-            let key = dpapi(wrapped_key, false)?;
-            let cipher = Aes256Gcm::new_from_slice(&key)
-                .map_err(|_| anyhow::anyhow!("Invalid Electron storage key."))?;
-            ensure!(payload.len() >= 12 + 16, "Invalid Electron encrypted data.");
-            let (nonce, body) = payload.split_at(12);
-            let (data, tag) = body.split_at(body.len() - 16);
-            let mut plaintext = Zeroizing::new(data.to_vec());
-            cipher
-                .decrypt_in_place_detached(
-                    Nonce::from_slice(nonce),
-                    b"",
-                    &mut plaintext,
-                    Tag::from_slice(tag),
-                )
-                .map_err(|_| {
-                    anyhow::anyhow!("The existing encrypted data could not be authenticated.")
-                })?;
-            return Ok(plaintext);
-        }
-        dpapi(ciphertext, false)
     }
 
     pub fn token(&self) -> Result<Option<Zeroizing<String>>> {
@@ -187,13 +145,17 @@ impl Store {
 
     pub fn protected<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>> {
         read_optional(&self.file(name))?
-            .map(|bytes| Ok(serde_json::from_slice(&self.decrypt(&bytes)?)?))
+            .map(|bytes| {
+                Ok(serde_json::from_slice(&platform::unseal(
+                    &bytes, &self.root,
+                )?)?)
+            })
             .transpose()
     }
 
     pub fn save_protected(&self, name: &str, value: &impl Serialize) -> Result<()> {
         let plaintext = Zeroizing::new(serde_json::to_vec(value)?);
-        atomic_write(&self.file(name), &dpapi(&plaintext, true)?)
+        atomic_write(&self.file(name), &platform::seal(&plaintext)?)
     }
 }
 
@@ -221,90 +183,16 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn dpapi(bytes: &[u8], encrypt: bool) -> Result<Zeroizing<Vec<u8>>> {
-    let input = CRYPT_INTEGER_BLOB {
-        cbData: bytes.len().try_into()?,
-        pbData: bytes.as_ptr().cast_mut(),
-    };
-    let mut output = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: ptr::null_mut(),
-    };
-    // DPAPI borrows the input and allocates the output with LocalAlloc.
-    unsafe {
-        let success = if encrypt {
-            CryptProtectData(
-                &input,
-                ptr::null(),
-                ptr::null(),
-                ptr::null(),
-                ptr::null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
-                &mut output,
-            )
-        } else {
-            CryptUnprotectData(
-                &input,
-                ptr::null_mut(),
-                ptr::null(),
-                ptr::null(),
-                ptr::null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
-                &mut output,
-            )
-        };
-        if success == 0 {
-            return Err(std::io::Error::last_os_error())
-                .context("Windows protected storage is unavailable for this data.");
-        }
-        if output.pbData.is_null() {
-            return Ok(Zeroizing::new(Vec::new()));
-        }
-        let data = slice::from_raw_parts_mut(output.pbData, output.cbData as usize);
-        let result = Zeroizing::new(data.to_vec());
-        data.zeroize();
-        LocalFree(output.pbData.cast());
-        Ok(result)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aes_gcm::aead::Aead;
-    use serde_json::json;
 
     #[test]
-    fn windows_storage_reads_legacy_electron_and_native_credentials() -> Result<()> {
+    fn protected_data_round_trips_and_rejects_tampering() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let store = Store {
             root: directory.path().into(),
         };
-        let key = [23; 32];
-        let mut key_wrapper = b"DPAPI".to_vec();
-        key_wrapper.extend_from_slice(&dpapi(&key, true)?);
-        store.save_json(
-            "Local State",
-            &json!({"os_crypt": {"encrypted_key": STANDARD.encode(key_wrapper)}}),
-        )?;
-        let nonce = [12; 12];
-        let plaintext = b"hf_fictionalLegacyCredentialOnly";
-        let mut ciphertext = b"v10".to_vec();
-        ciphertext.extend(nonce);
-        ciphertext.extend(
-            Aes256Gcm::new_from_slice(&key)
-                .unwrap()
-                .encrypt(Nonce::from_slice(&nonce), plaintext.as_slice())
-                .unwrap(),
-        );
-        store.save_json(
-            "credential.json",
-            &Envelope {
-                version: 1,
-                encrypted: STANDARD.encode(ciphertext),
-            },
-        )?;
-        assert_eq!(store.token()?.unwrap().as_bytes(), plaintext);
         store.save_token("hf_fictionalNativeCredentialOnly")?;
         assert_eq!(
             &**store.token()?.unwrap(),
@@ -312,6 +200,16 @@ mod tests {
         );
         store.forget_token()?;
         assert!(store.token()?.is_none());
+
+        store.save_protected("sample.bin", &["private sample"])?;
+        let path = store.file("sample.bin");
+        let mut sealed = fs::read(&path)?;
+        assert!(!sealed.windows(7).any(|part| part == b"private"));
+        let read: Vec<String> = store.protected("sample.bin")?.unwrap();
+        assert_eq!(read, ["private sample"]);
+        *sealed.last_mut().unwrap() ^= 1;
+        fs::write(&path, sealed)?;
+        assert!(store.protected::<Vec<String>>("sample.bin").is_err());
         Ok(())
     }
 }

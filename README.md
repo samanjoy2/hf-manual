@@ -4,7 +4,7 @@
 
 # HF Access Desk
 
-HF Access Desk is a Tauri desktop app with a Rust backend and a Rust WebAssembly interface for reviewing gated Hugging Face dataset requests on Windows. It brings the pending, accepted, and rejected queues from your personal and writable organization repositories into one workspace.
+HF Access Desk is a Tauri desktop app with a Rust backend and a Rust WebAssembly interface for reviewing gated Hugging Face dataset requests on Windows and macOS. It brings the pending, accepted, and rejected queues from your personal and writable organization repositories into one workspace.
 
 ![Access requests with fictional demo data](docs/screenshots/dashboard.png)
 
@@ -14,7 +14,7 @@ HF Access Desk is a Tauri desktop app with a Rust backend and a Rust WebAssembly
 - Approve, reject, revoke, reset, or return requests to pending. Add an optional reason when rejecting or resetting.
 - Open a request to read its submitted answers, requests across datasets, and local decision history.
 - Export the filtered queue as CSV. Export the encrypted local decision log as CSV or JSON.
-- Use **Ctrl+K** to search and **Ctrl+B** to collapse or expand the sidebar. Choose Dark, Light, or Follow Windows in Settings.
+- Use **Ctrl+K** to search and **Ctrl+B** to collapse or expand the sidebar, or **⌘K** and **⌘B** on a Mac. Choose Dark, Light, or follow the system appearance in Settings.
 
 | Request details | Audit log |
 | --- | --- |
@@ -38,6 +38,10 @@ On first launch, enter a Hugging Face user access token with permission to revie
 
 Request monitoring runs while the app is open and refreshes every five minutes by default. The first complete refresh establishes a baseline. Later Windows notifications contain only the number of new pending requests. Installed builds can also notify you about available stable releases. The app verifies the installer against the release SHA-256 checksum before saving it and again before opening it. Installation starts when you select **Install and restart**.
 
+### macOS
+
+The macOS version needs macOS 13 or newer and runs on Apple silicon and Intel Macs. Open the `HF-Access-Desk-<version>-macOS.dmg` file and drag HF Access Desk to Applications. Builds without an Apple Developer ID are blocked on first launch. To allow one, open **System Settings → Privacy & Security** and choose **Open Anyway**. macOS may also ask for Keychain access again after an update to such a build. Updates download in the app, and you drag the new version to Applications.
+
 ## Build from source
 
 Use Windows 10 or newer, the Rust 1.95+ x64 MSVC toolchain, and Visual Studio Build Tools with **Desktop development with C++**. The app uses the shared Microsoft Edge WebView2 Runtime. Building a Windows installer also requires NSIS.
@@ -54,18 +58,27 @@ powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1
 
 The packaging script writes the installer and its SHA-256 file to `dist/`. Pass `-Makensis` with the full path to `makensis.exe` if NSIS is installed outside its default location.
 
+On a Mac, install the Xcode command line tools and the same `wasm-bindgen-cli` version, then run:
+
+```bash
+rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
+bash scripts/package-macos.sh
+```
+
+Set `CODESIGN_IDENTITY` and `NOTARY_PROFILE` to sign and notarize the disk image.
+
 The demo uses fictional records and opens without connecting to Hugging Face. Select a specific screen with `--demo-page setup`, `details`, `collapsed`, `analytics`, `audit`, or `settings`.
 
 ## Data and source
 
-Tauri hosts the original HTML and CSS in WebView2. Rust compiled to WebAssembly implements the interface behavior. The app connects directly to Hugging Face, keeps its live credential in the backend worker, and uses Windows DPAPI for protected data in `%APPDATA%\hf-access-desk`. Settings and the version of the last update notification are stored alongside the protected files. Uninstalling preserves the application data. [Windows Data Protection API](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
+Tauri hosts the original HTML and CSS in WebView2 on Windows and WebKit on macOS. Rust compiled to WebAssembly implements the interface behavior. The app connects directly to Hugging Face, keeps its live credential in the backend worker, and uses Windows DPAPI for protected data in `%APPDATA%\hf-access-desk`. On macOS, the same files live in `~/Library/Application Support/hf-access-desk`, encrypted with AES-256-GCM using a random key in the login Keychain. Settings and the version of the last update notification are stored alongside the protected files. Uninstalling preserves the application data. [Windows Data Protection API](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
 
 | Path | Purpose |
 | --- | --- |
 | `renderer/`, `public/` | Rust interface logic and the original HTML, CSS, and artwork |
 | `src/hub.rs`, `src/backend.rs` | Hugging Face operations and background work |
-| `src/storage.rs` | DPAPI storage and compatibility with existing Windows data |
-| `src/desktop.rs`, `src/updates.rs` | Windows notifications and verified GitHub updates |
+| `src/storage.rs`, `src/storage/` | Local files with DPAPI (Windows) and Keychain (macOS) protection |
+| `src/desktop/`, `src/updates.rs` | System notifications and verified GitHub updates |
 | `installer/` | Windows installer and upgrade process |
 
 HF Access Desk is an independent community project. All names and records in the screenshots are fictional. [Release history](CHANGELOG.md) · [Report a bug](https://github.com/samanjoy2/hf-manual/issues)

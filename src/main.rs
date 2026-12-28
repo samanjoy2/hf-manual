@@ -11,10 +11,7 @@ mod protocol;
 mod storage;
 mod updates;
 
-use std::{
-    path::Path,
-    sync::{Arc, mpsc::Sender},
-};
+use std::sync::{Arc, mpsc::Sender};
 
 use anyhow::{Context, Result, ensure};
 use chrono::Utc;
@@ -25,6 +22,20 @@ use storage::Store;
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, webview::NewWindowResponse};
 use tokio::sync::{Mutex, mpsc};
 use zeroize::Zeroizing;
+
+/// Keeps a dialog in front of the app window. macOS dialogs are already modal to the app.
+macro_rules! attach {
+    ($dialog:expr, $window:expr) => {{
+        #[cfg(windows)]
+        let dialog = $dialog.set_parent($window);
+        #[cfg(not(windows))]
+        let dialog = {
+            let _ = $window;
+            $dialog
+        };
+        dialog
+    }};
+}
 
 struct App {
     initial: Initial,
@@ -40,6 +51,7 @@ fn initial(app: tauri::State<'_, App>) -> Initial {
         version: app.initial.version.clone(),
         settings: app.initial.settings.clone(),
         demo_page: app.initial.demo_page.clone(),
+        mac: app.initial.mac,
     }
 }
 
@@ -84,7 +96,17 @@ async fn apply_action(action: Action, app: &App, window: &WebviewWindow) -> Resu
     };
     match action {
         Action::Connect(token) => send(Command::Connect(Zeroizing::new(token)))?,
-        Action::Forget => send(Command::Forget)?,
+        Action::Forget => {
+            let prompt = attach!(rfd::MessageDialog::new(), window)
+                .set_level(rfd::MessageLevel::Warning)
+                .set_title("Forget saved token?")
+                .set_description("Forget the saved Hugging Face token on this computer?")
+                .set_buttons(rfd::MessageButtons::YesNo);
+            let answer = tauri::async_runtime::spawn_blocking(move || prompt.show()).await?;
+            if answer == rfd::MessageDialogResult::Yes {
+                send(Command::Forget)?;
+            }
+        }
         Action::Overview if app.hub.is_some() => send(Command::Overview)?,
         Action::Analytics(force) if app.hub.is_some() => send(Command::Analytics { force })?,
         Action::Overview | Action::Analytics(_) => {
@@ -99,8 +121,7 @@ async fn apply_action(action: Action, app: &App, window: &WebviewWindow) -> Resu
             );
             let parent = window.clone();
             let path = tauri::async_runtime::spawn_blocking(move || {
-                rfd::FileDialog::new()
-                    .set_parent(&parent)
+                attach!(rfd::FileDialog::new(), &parent)
                     .set_title("Import Hugging Face Publisher Analytics")
                     .add_filter("CSV", &["csv"])
                     .pick_file()
@@ -182,8 +203,7 @@ fn export(
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
         "Invalid export filename."
     );
-    let Some(destination) = rfd::FileDialog::new()
-        .set_parent(parent)
+    let Some(destination) = attach!(rfd::FileDialog::new(), parent)
         .add_filter(extension.to_ascii_uppercase(), &[extension])
         .set_file_name(name)
         .save_file()
@@ -235,10 +255,11 @@ fn main() {
 
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(windows)]
     if let [flag, path] = args.as_slice()
         && flag == "--create-shortcut"
     {
-        return desktop::create_shortcut(Path::new(path));
+        return desktop::create_shortcut(std::path::Path::new(path));
     }
     let demo = args.iter().any(|arg| arg == "--demo");
     let demo_page = demo.then(|| {
@@ -259,7 +280,7 @@ fn run() -> Result<()> {
     };
     tauri::Builder::default()
         .setup(move |app| {
-            let store = if demo { None } else { Some(Store::windows()?) };
+            let store = if demo { None } else { Some(Store::open()?) };
             let settings = store.as_ref().map(Store::settings).unwrap_or_default();
             let mut builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -275,8 +296,12 @@ fn run() -> Result<()> {
                     })
                     .theme(native_theme(settings.theme))
                     .on_navigation(|url| {
-                        url.host_str() == Some("tauri.localhost")
-                            && matches!(url.path(), "/" | "/index.html")
+                        // Windows serves the app from http://tauri.localhost, macOS from tauri://localhost.
+                        let local = match url.scheme() {
+                            "tauri" => url.host_str() == Some("localhost"),
+                            _ => url.host_str() == Some("tauri.localhost"),
+                        };
+                        local && matches!(url.path(), "/" | "/index.html")
                     })
                     .on_new_window(|_, _| NewWindowResponse::Deny);
             if let Some(store) = &store {
@@ -293,6 +318,7 @@ fn run() -> Result<()> {
                     version: updates::VERSION.into(),
                     settings,
                     demo_page,
+                    mac: cfg!(target_os = "macos"),
                 },
                 hub: None,
                 updates: None,

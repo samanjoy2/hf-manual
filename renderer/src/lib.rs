@@ -44,6 +44,7 @@ struct Desk {
     showing_analytics: bool,
     loading_analytics: bool,
     applying_decision: bool,
+    mac: bool,
     demo_page: Option<String>,
     deferred_demo: Option<String>,
 }
@@ -95,14 +96,22 @@ pub fn start() {
     });
     on(&document(), "keydown", |event| {
         let key = event.unchecked_ref::<KeyboardEvent>();
-        if key.key() == "F5" || (key.ctrl_key() && key.key().eq_ignore_ascii_case("r")) {
+        if key.key() == "F5"
+            || ((key.ctrl_key() || key.meta_key()) && key.key().eq_ignore_ascii_case("r"))
+        {
             event.prevent_default();
         }
-        if !key.ctrl_key() || key.alt_key() || key.shift_key() {
+        if key.alt_key() || key.shift_key() {
             return;
         }
         DESK.with_borrow_mut(|desk| {
-            if !desk.connected
+            let shortcut = if desk.mac {
+                key.meta_key()
+            } else {
+                key.ctrl_key()
+            };
+            if !shortcut
+                || !desk.connected
                 || desk.editing_token
                 || [
                     "detailsDialog",
@@ -206,6 +215,10 @@ impl Desk {
         self.settings = initial.settings;
         self.deferred_demo = initial.demo_page.clone();
         self.demo_page = initial.demo_page;
+        self.mac = initial.mac;
+        if self.mac {
+            use_mac_wording();
+        }
         self.status = Some(Status::Pending);
         text(
             "installedVersion",
@@ -455,15 +468,7 @@ impl Desk {
                 input("tokenInput").set_value("");
                 self.show_app();
             }
-            "forgetTokenButton" => {
-                if window()
-                    .confirm_with_message("Forget the saved Hugging Face token on this computer?")
-                    .unwrap_or(false)
-                {
-                    disabled("forgetTokenButton", true);
-                    send(Action::Forget);
-                }
-            }
+            "forgetTokenButton" => send(Action::Forget),
             "tokenHelp" => send(Action::Open {
                 kind: Link::Tokens,
                 value: String::new(),

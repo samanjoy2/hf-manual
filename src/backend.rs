@@ -199,7 +199,7 @@ impl Worker {
         let account = self.hub.validate_token(token).await?;
         self.store
             .save_token(token)
-            .context("Could not save the token in Windows protected storage.")?;
+            .context("Could not save the token in protected storage.")?;
         self.token = Some(Zeroizing::new(token.into()));
         self.reset_account();
         self.emit(Event::Credential(Ok(true)));

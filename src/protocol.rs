@@ -115,4 +115,5 @@ pub struct Initial {
     pub version: String,
     pub settings: Settings,
     pub demo_page: Option<String>,
+    pub mac: bool,
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7.0
+
+- Added a macOS version for Apple silicon and Intel Macs, distributed as a disk image.
+- Protected saved data on macOS with a key kept in the login Keychain.
+- Added macOS notifications, verified update downloads, and Command-key shortcuts.
+- Replaced the browser prompt for forgetting a token with a native dialog.
+
 ## v1.6.1
 
 - Restored the original interface design in a Tauri window.

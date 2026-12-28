@@ -1,7 +1,6 @@
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io::{self, Read},
-    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
     thread,
@@ -16,7 +15,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
-use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
 
 use crate::{
     desktop,
@@ -251,7 +249,7 @@ impl Worker {
             );
             return Ok(());
         }
-        let filename = format!("HF-Access-Desk-Setup-{candidate}.exe");
+        let filename = installer_name(&candidate);
         let (installer, size) = asset(&release, &filename)?;
         let (checksum, checksum_size) = asset(&release, &format!("{filename}.sha256"))?;
         ensure!(
@@ -289,10 +287,7 @@ impl Worker {
     }
 
     async fn download(&mut self) -> Result<()> {
-        ensure!(
-            self.installed,
-            "Use the installed Windows app to download updates."
-        );
+        ensure!(self.installed, "Use the installed app to download updates.");
         let release = self
             .release
             .as_ref()
@@ -349,11 +344,7 @@ impl Worker {
         temporary.as_file().sync_all()?;
         temporary.persist(&destination)?;
         self.verified = Some((destination, hash));
-        self.emit(
-            Stage::Downloaded,
-            "Update verified. Install to close HF Access Desk and open the installer.",
-            None,
-        );
+        self.emit(Stage::Downloaded, INSTALL_HINT, None);
         Ok(())
     }
 
@@ -367,14 +358,37 @@ impl Worker {
             digest_reader(&mut file)? == *expected,
             "The downloaded installer changed. Download the update again."
         );
-        desktop::launch_installer(installer)
-            .context("Could not open the verified Windows installer.")?;
+        desktop::launch_installer(installer).context("Could not open the verified installer.")?;
         self.emit(Stage::Installing, "Opening the update installer…", None);
         Ok(())
     }
 }
 
+#[cfg(windows)]
+const INSTALL_HINT: &str =
+    "Update verified. Install to close HF Access Desk and open the installer.";
+#[cfg(target_os = "macos")]
+const INSTALL_HINT: &str =
+    "Update verified. Install to close HF Access Desk, then drag the new version to Applications.";
+
+fn installer_name(version: &Version) -> String {
+    if cfg!(target_os = "macos") {
+        format!("HF-Access-Desk-{version}-macOS.dmg")
+    } else {
+        format!("HF-Access-Desk-Setup-{version}.exe")
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn lock_installer(path: &Path) -> Result<File> {
+    Ok(File::open(path)?)
+}
+
+#[cfg(windows)]
+fn lock_installer(path: &Path) -> Result<File> {
+    use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt};
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
     // Keep the verified file open without write/delete sharing through process creation.
     Ok(OpenOptions::new()
         .read(true)
@@ -414,7 +428,7 @@ fn asset(release: &GitHubRelease, name: &str) -> Result<(Url, u64)> {
         .assets
         .iter()
         .find(|item| item.name == name && item.browser_download_url == expected)
-        .context("The release is missing a valid Windows installer or checksum.")?;
+        .context("The release is missing a valid installer or checksum for this computer.")?;
     Ok((Url::parse(&expected)?, asset.size))
 }
 

@@ -30,6 +30,20 @@ pub fn dialog(id: &str) -> HtmlDialogElement {
 pub fn focus(id: &str) {
     let _ = node(id).unchecked_into::<HtmlElement>().focus();
 }
+/// Applies the macOS wording that the page keeps beside its Windows text.
+pub fn use_mac_wording() {
+    let Ok(items) = document().query_selector_all("[data-mac]") else {
+        return;
+    };
+    for index in 0..items.length() {
+        if let Some(item) = items
+            .item(index)
+            .and_then(|item| item.dyn_into::<Element>().ok())
+        {
+            item.set_text_content(item.get_attribute("data-mac").as_deref());
+        }
+    }
+}
 pub fn refocus(selector: &str) {
     if let Ok(Some(element)) = document().query_selector(selector) {
         let _ = element.unchecked_into::<HtmlElement>().focus();
